@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Footer from "@/app/components/Footer";
 import { getTeamLogo } from "@/lib/constants/nba";
+import type { LeaderboardEntry } from "@/types";
 
 type Player = {
   name: string;
@@ -69,6 +70,7 @@ export default function LandingPage() {
   const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const [previousRanking, setPreviousRanking] = useState<LeaderboardEntry[] | null>(null);
 
   useEffect(() => {
     fetch("/api/top-players?limit=5")
@@ -81,6 +83,13 @@ export default function LandingPage() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data.hallOfFame)) setChampions(data.hallOfFame);
+      })
+      .catch(() => {});
+    // Fetch previous ranking history on mount
+    fetch("/api/leaderboard/history", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data && Array.isArray(data.previous)) setPreviousRanking(data.previous);
       })
       .catch(() => {});
   }, []);
@@ -437,6 +446,43 @@ export default function LandingPage() {
                 </div>
               )}
             </div>
+            {/* Previous Top 5 Section */}
+            {previousRanking && previousRanking.length > 0 && (
+              <div className="py-4 border-t border-zinc-800 text-center">
+                <h3 className="text-white font-black text-lg tracking-wider">
+                  <Clock className="w-4 h-4 inline mr-2 text-purple-400" /> Previous Top 5
+                </h3>
+                <p className="text-gray-300 text-sm mb-2">
+                  View the top players from before the last reset
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {previousRanking.map((player, i) => (
+                    <div
+                      key={player.name}
+                      className="rounded-xl border border-purple-500/30 bg-purple-500/10 backdrop-blur-sm p-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="text-purple-400 font-black text-sm min-w-[24px]">
+                          #{i + 1}
+                        </span>
+                        <img
+                          src={player.avatar_url || "https://placehold.co/100x100/png"}
+                          alt={player.name}
+                          className="w-10 h-10 rounded-full object-cover border-2 border-purple-500/50"
+                        />
+                        <span className="text-white font-semibold text-sm">
+                          {player.name}{player.total_minutes > 0 && " 🏆"}
+                        </span>
+                        <span className="text-cyan-400 text-xs font-semibold">
+                          {formatTime(player.total_minutes)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="py-4 space-y-3">
               {topPlayers.slice(0, 5).map((player, i) => (
                 <div

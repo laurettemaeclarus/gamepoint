@@ -79,4 +79,46 @@ export class LeaderboardService {
         "https://placehold.co/100x100/png",
     }));
   }
+
+  /**
+   * Captures the current top-N leaderboard into the history table
+   * so that after a ranking reset, players can still view previous ranks.
+   */
+  async captureLeaderboardHistory(limit_n = 5): Promise<void> {
+    const topPlayers = await this.getTopPlayers(limit_n);
+    const entries = topPlayers
+      .filter((player) => player.total_minutes > 0)
+      .map((player, index) => ({
+        rank: index + 1,
+        name: player.name,
+        total_minutes: player.total_minutes,
+      }));
+    // Skip snapshot when everyone is already at 0 so we don't overwrite a real previous top 5
+    if (entries.length === 0) return;
+    await this.sessionRepo.insertLeaderboardHistoryBatch(entries);
+  }
+
+  /**
+   * Gets the previous top-5 leaderboard history from before the last reset.
+   */
+  async getPreviousLeaderboardHistory(): Promise<LeaderboardEntry[]> {
+    const rows = await this.sessionRepo.getPreviousLeaderboardHistory();
+    if (rows.length === 0) return [];
+    const users = await this.userRepo.findNamesWithAvatars(rows.map((r) => r.name));
+    return rows.map((row) => ({
+      name: row.name,
+      total_minutes: row.total_minutes,
+      avatar_url:
+        users?.find((u) => u.name === row.name)?.avatar_url ??
+        "https://placehold.co/100x100/png",
+    }));
+  }
+
+  /**
+   * Resets the leaderboard by clearing all session minutes.
+   * After reset, the ranking will start fresh from 0 hours.
+   */
+  async resetLeaderboard(): Promise<void> {
+    await this.sessionRepo.clearAllMinutes();
+  }
 }

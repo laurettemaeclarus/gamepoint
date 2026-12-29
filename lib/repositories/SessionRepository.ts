@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { supabase, supabaseAdmin } from "@/lib/supabase";
 import type { Session } from "@/types";
 
 export class SessionRepository {
@@ -212,5 +212,54 @@ export class SessionRepository {
       .select("minutes")
       .ilike("user_name", playerName.trim());
     return (data || []).reduce((sum, s) => sum + (s.minutes || 0), 0);
+  }
+
+  private get historyDb() {
+    return process.env.SUPABASE_SERVICE_ROLE_KEY ? supabaseAdmin : supabase;
+  }
+
+  async insertLeaderboardHistoryBatch(
+    rows: Array<{ rank: number; name: string; total_minutes: number }>
+  ): Promise<void> {
+    if (rows.length === 0) return;
+    const capturedAt = new Date().toISOString();
+    const { error } = await this.historyDb
+      .from("leaderboard_histories")
+      .insert(rows.map((r) => ({ ...r, captured_at: capturedAt })));
+    if (error) throw error;
+  }
+
+  async getPreviousLeaderboardHistory(): Promise<Array<{ rank: number; name: string; total_minutes: number }>> {
+    const { data: latest, error: latestError } = await this.historyDb
+      .from("leaderboard_histories")
+      .select("captured_at")
+      .order("captured_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latestError) throw latestError;
+    if (!latest) return [];
+
+    const { data, error } = await this.historyDb
+      .from("leaderboard_histories")
+      .select("rank, name, total_minutes")
+      .eq("captured_at", (latest as { captured_at: string }).captured_at)
+      .order("rank", { ascending: true })
+      .limit(5);
+    if (error) throw error;
+    return ((data as Array<{ rank: number; name: string; total_minutes: number | string }>) || []).map(
+      (row) => ({
+        rank: Number(row.rank) || 0,
+        name: row.name,
+        total_minutes: Number(row.total_minutes) || 0,
+      })
+    );
+  }
+
+  async clearAllMinutes(): Promise<void> {
+    const { error } = await this.historyDb
+      .from("sessions")
+      .update({ minutes: 0 })
+      .gt("minutes", 0);
+    if (error) throw error;
   }
 }

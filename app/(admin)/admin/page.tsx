@@ -528,6 +528,7 @@ export default function Admin() {
   const [shopGrantingId, setShopGrantingId] = useState<string | null>(null);
   const [authorized, setAuthorized] = useState(false);
   const [tab, setTab] = useState<Tab>("stations");
+  const [resettingLeaderboard, setResettingLeaderboard] = useState(false);
   const [viewStation, setViewStation] = useState<Station | null>(null);
   const [shareStation, setShareStation] = useState<Station | null>(null);
   const [grantUser, setGrantUser] = useState<User | null>(null);
@@ -542,6 +543,52 @@ export default function Admin() {
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3500);
+  };
+
+  const handleResetLeaderboard = async () => {
+    if (localStorage.getItem("isAdmin") !== "true") {
+      notify("Only admins can reset the leaderboard.");
+      return;
+    }
+    if (resettingLeaderboard) return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to reset the leaderboard?\n\nThis will save the current Top 5 as Previous Top 5 and reset all playtime to 0."
+    );
+    if (!confirmed) return;
+
+    setResettingLeaderboard(true);
+    try {
+      let adminId = "";
+      let adminName = "";
+      try {
+        const storedUser = localStorage.getItem("user");
+        if (storedUser) {
+          const parsed = JSON.parse(storedUser);
+          adminId = parsed?.id || "";
+          adminName = parsed?.name || "";
+        }
+      } catch {
+        // ignore parse errors
+      }
+
+      const res = await fetch("/api/leaderboard/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ admin_id: adminId, admin_name: adminName }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        notify("Leaderboard reset! Previous Top 5 saved and all playtime reset to 0.");
+      } else {
+        notify(data.error || "Failed to reset leaderboard.");
+      }
+    } catch {
+      notify("Failed to reset leaderboard. Please try again.");
+    } finally {
+      setResettingLeaderboard(false);
+    }
   };
 
   useEffect(() => {
@@ -1048,6 +1095,18 @@ export default function Admin() {
                 ) : null}
               </button>
             ))}
+            <button
+              onClick={handleResetLeaderboard}
+              disabled={resettingLeaderboard}
+              className="flex items-center gap-1.5 shrink-0 px-3.5 py-2 rounded-xl text-sm font-medium transition-colors bg-pink-500/15 text-pink-400 hover:bg-pink-500/25 hover:text-pink-300 disabled:opacity-50"
+            >
+              {resettingLeaderboard ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RotateCcw className="w-4 h-4" />
+              )}
+              {resettingLeaderboard ? "Resetting..." : "Reset Leaderboard"}
+            </button>
           </div>
         </div>
 
